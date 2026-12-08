@@ -39,11 +39,14 @@ classdef TestReplayGraphics < matlab.unittest.TestCase
             style.frameRate = 12;
             p = ttviz.play(s,r,style,false);
             tc.addTeardown(@delete,p.figure);
+            head = findall(p.figure,'Tag','replay-playhead');
             p.step(1);
             tc.verifyEqual(p.currentFrame(),3);
+            tc.verifyEqual(head.XData,3);
             key = p.figure.WindowKeyPressFcn;
             key(p.figure,struct('Key','leftarrow'));
             tc.verifyEqual(p.currentFrame(),1);
+            tc.verifyEqual(head.XData,1);
             p.resume();
             startTime = tic;
             while p.currentFrame() == 1 && toc(startTime) < 8
@@ -52,11 +55,101 @@ classdef TestReplayGraphics < matlab.unittest.TestCase
             p.pause();
             observed = p.currentFrame();
             tc.verifyGreaterThan(observed,1);
+            tc.verifyEqual(head.XData,observed);
             pause(0.2);
             tc.verifyEqual(p.currentFrame(),observed);
             p.seek(5);
             p.step(1);
             tc.verifyEqual(p.currentFrame(),5);
+            tc.verifyEqual(head.XData,5);
+        end
+
+        function scrubbingPausesAndSeeksLongSequence(tc)
+            s = rmfield(example_estimates(),'truth');
+            s.time = (0:10000).^2 / 100;
+            s.measurements = repmat({zeros(2,0)},1,numel(s.time));
+            s.measurements{7501} = [3;7];
+            style = ttviz.defaultStyle();
+            style.frameStep = 37;
+            p = ttviz.play(s,[],style,false);
+            f = p.figure;
+            tc.addTeardown(@delete,f);
+            track = findall(f,'Tag','replay-timeline');
+            head = findall(track,'Tag','replay-playhead');
+            progress = findall(track,'Tag','replay-progress');
+            points = findobj(p.axes,'Tag','measurements');
+            p.resume();
+            pointAt(f,track,0.75,0.5);
+            feval(f.WindowButtonDownFcn,f,[]);
+            tc.verifyEqual(p.currentFrame(),7501);
+            tc.verifyEqual(points.XData,3);
+            tc.verifyTrue(contains(p.axes.Subtitle.String,'t = 562500 s'));
+            tc.verifyEqual(progress.XData,[1 7501]);
+            pointAt(f,track,0.25,0.5);
+            feval(f.WindowButtonMotionFcn,f,[]);
+            tc.verifyEqual(p.currentFrame(),2501);
+            tc.verifyEqual(head.XData,2501);
+            tc.verifyEmpty(points.XData);
+            pointAt(f,track,-0.04,0.5);
+            feval(f.WindowButtonMotionFcn,f,[]);
+            tc.verifyEqual(p.currentFrame(),1);
+            pointAt(f,track,1.04,0.5);
+            feval(f.WindowButtonMotionFcn,f,[]);
+            tc.verifyEqual(p.currentFrame(),10001);
+            pointAt(f,track,0.5,0.5);
+            feval(f.WindowButtonUpFcn,f,[]);
+            tc.verifyEmpty(f.WindowButtonMotionFcn);
+            tc.verifyEmpty(f.WindowButtonUpFcn);
+            pause(0.3);
+            tc.verifyEqual(p.currentFrame(),5001);
+            tc.verifyEqual(head.XData,5001);
+            tc.verifyEqual(progress.XData,[1 5001]);
+        end
+
+        function timelineFollowsWindowGeometry(tc)
+            [s,r] = example_estimates();
+            p = ttviz.play(s,r,ttviz.defaultStyle('presentation'),false);
+            f = p.figure;
+            tc.addTeardown(@delete,f);
+            track = findall(f,'Tag','replay-timeline');
+            f.Position(3:4) = [950 600];
+            f.Units = 'normalized';
+            drawnow
+            pointAt(f,track,0.5,1.8);
+            feval(f.WindowButtonDownFcn,f,[]);
+            tc.verifyEqual(p.currentFrame(),1);
+            tc.verifyEmpty(f.WindowButtonMotionFcn);
+            pointAt(f,track,-0.003,0.32);
+            feval(f.WindowButtonDownFcn,f,[]);
+            tc.verifyNotEmpty(f.WindowButtonMotionFcn);
+            feval(f.WindowButtonUpFcn,f,[]);
+            pointAt(f,track,0.75,0.5);
+            feval(f.WindowButtonDownFcn,f,[]);
+            tc.verifyEqual(p.currentFrame(),4);
+            f.Units = 'pixels';
+            f.Position(3:4) = [510 390];
+            drawnow
+            pointAt(f,track,0.25,0.5);
+            feval(f.WindowButtonUpFcn,f,[]);
+            tc.verifyEqual(p.currentFrame(),2);
+            tc.verifyEqual(f.CurrentAxes,p.axes);
+        end
+
+        function singleScanHasNoDragGesture(tc)
+            s = example_estimates();
+            s.time = s.time(1);
+            s.measurements = s.measurements(1);
+            s.truth = s.truth(1);
+            p = ttviz.play(s,[],ttviz.defaultStyle(),false);
+            f = p.figure;
+            tc.addTeardown(@delete,f);
+            track = findall(f,'Tag','replay-timeline');
+            pointAt(f,track,0.95,0.5);
+            feval(f.WindowButtonDownFcn,f,[]);
+            tc.verifyEqual(p.currentFrame(),1);
+            tc.verifyEmpty(f.WindowButtonMotionFcn);
+            tc.verifyEmpty(f.WindowButtonUpFcn);
+            tc.verifyEqual(findall(track,'Tag','replay-playhead').XData,1);
         end
 
         function absentOracleKeepsNeutralMeasurements(tc)
@@ -140,4 +233,12 @@ classdef TestReplayGraphics < matlab.unittest.TestCase
             tc.verifyEqual(reader.FrameRate,style.frameRate,'AbsTol',0.05);
         end
     end
+end
+
+function pointAt(fig,track,x,y)
+% Drive the figure's pointer callbacks at a fraction of the displayed track.
+rect = getpixelposition(track,true);
+pixel = rect(1:2)+[x y].*rect(3:4);
+point = hgconvertunits(fig,[pixel 0 0],'pixels',fig.Units,fig);
+fig.CurrentPoint = point(1:2);
 end

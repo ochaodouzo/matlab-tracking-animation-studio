@@ -14,7 +14,9 @@ Open this repository's root in MATLAB and run the following command.
 run_demo
 ```
 
-The desktop player opens paused at scan 1. Click **Play** or press **Space** to start. Use **Left** and **Right** to step and **Home** and **End** to seek. The demo writes a 30-frame GIF spanning all 80 scans and a PNG at scan 41 (40 s), when both targets occupy (300, 200) m. For batch use, run `run_demo(false)`. [Crossing snapshot](assets/crossing.png)
+The desktop player opens paused at scan 1. **Click or drag the timeline below the plot** to jump to a scan. The plot and time label update as you drag. Release to inspect that scan, then click **Play** or press **Space** to continue. Use **Left** and **Right** to step and **Home** and **End** to jump to the first and last scans. [Player screenshot](assets/player-timeline.png)
+
+The demo writes a 30-frame GIF spanning all 80 scans and a PNG at scan 41 (40 s), when both targets occupy (300, 200) m. For batch use, run `run_demo(false)`. [Crossing snapshot](assets/crossing.png)
 
 ## Replay your own tracker output
 

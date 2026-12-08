@@ -1,8 +1,9 @@
 function player = play(sequence,result,style,visible)
-%PLAY Open a keyboard-controlled, initially paused tracking replay.
+%PLAY Open an initially paused tracking replay with an interactive timeline.
 %   P = ttviz.play(S,R,STYLE) returns figure, axes, seek(k), step(n),
 %   resume(), pause() and currentFrame(). Use [] for missing estimates.
 %   Space toggles playback, arrows step by STYLE.frameStep, Home/End seek.
+%   Click or drag the timeline to inspect any scan. Scrubbing pauses playback.
 %   A fourth logical input controls window visibility (desktop by default).
 %   Invalid input or scan indices raise an error. Close the figure to stop.
 
@@ -26,7 +27,10 @@ try
     button(0.29,'Previous',@(~,~) step(-1));
     toggleButton = button(0.44,'Play',@(~,~) toggle());
     button(0.59,'Next',@(~,~) step(1));
-    updateFrame(scene,model,style,index);
+    [timeline,progress,playhead] = createTimeline(fig,style,count);
+    fig.WindowButtonDownFcn = @beginScrub;
+    fig.CurrentAxes = scene.axes;
+    show(index);
     if visible
         fig.Visible = 'on';
     end
@@ -50,7 +54,50 @@ player = struct('figure',fig,'axes',scene.axes,'seek',@seek,'step',@step, ...
     function show(k)
         index = k;
         updateFrame(scene,model,style,k);
+        progress.XData = [1 k];
+        playhead.XData = k;
         drawnow limitrate nocallbacks
+    end
+
+    function [fraction,inside] = timelinePoint()
+        % Include the half of the thumb that extends beyond either end.
+        point = hgconvertunits(fig,[fig.CurrentPoint 0 0],fig.Units,'pixels',fig);
+        rect = getpixelposition(timeline,true);
+        offset = point(1:2)-rect(1:2);
+        fraction = offset(1)/max(rect(3),1);
+        inside = all(offset >= [-6 0] & offset <= rect(3:4)+[6 0]);
+    end
+
+    function beginScrub(~,~)
+        if count == 1 || ~ismember(fig.SelectionType,{'normal','open'})
+            return
+        end
+        [fraction,inside] = timelinePoint();
+        if ~inside
+            return
+        end
+        pausePlayback();
+        fig.WindowButtonMotionFcn = @dragScrub;
+        fig.WindowButtonUpFcn = @endScrub;
+        selectScan(fraction);
+    end
+
+    function dragScrub(~,~)
+        selectScan(timelinePoint());
+    end
+
+    function endScrub(source,event)
+        dragScrub(source,event);
+        fig.WindowButtonMotionFcn = [];
+        fig.WindowButtonUpFcn = [];
+        drawnow nocallbacks
+    end
+
+    function selectScan(fraction)
+        k = 1 + round(max(0,min(1,fraction))*(count-1));
+        if k ~= index
+            show(k);
+        end
     end
 
     function seek(k)
@@ -65,6 +112,9 @@ player = struct('figure',fig,'axes',scene.axes,'seek',@seek,'step',@step, ...
     end
 
     function tick()
+        if strcmp(clock.Running,'off')
+            return
+        end
         show(min(count,index+style.frameStep));
         if index == count
             pausePlayback();
@@ -118,4 +168,28 @@ player = struct('figure',fig,'axes',scene.axes,'seek',@seek,'step',@step, ...
             delete(clock);
         end
     end
+end
+
+function [track,progress,thumb] = createTimeline(fig,style,count)
+last = max(2,count);
+track = axes('Parent',fig,'Units','normalized','Position',[0.075 0.070 0.85 0.085], ...
+    'XLim',[1 last],'YLim',[0 1],'Visible','off','HandleVisibility','off', ...
+    'HitTest','off','PickableParts','none','Tag','replay-timeline');
+disableDefaultInteractivity(track);
+track.Toolbar.Visible = 'off';
+railColor = 0.72*style.background + 0.28*style.foreground;
+accent = style.palette(1,:);
+if count == 1
+    accent = railColor;
+end
+y = 0.32;
+line(track,[1 last],[y y],'Color',railColor,'LineWidth',4,'Clipping','off');
+progress = line(track,[1 1],[y y],'Color',accent,'LineWidth',4,'Tag','replay-progress');
+thumb = line(track,1,y,'LineStyle','none','Marker','o','MarkerSize',9, ...
+    'Color',accent,'MarkerFaceColor',accent,'Clipping','off','Tag','replay-playhead');
+labelOptions = {'VerticalAlignment','top','Color',style.foreground,'FontSize',9,'Interpreter','none'};
+text(track,1,0.98,'Scan 1',labelOptions{:},'HorizontalAlignment','left');
+if count > 1
+    text(track,count,0.98,sprintf('Scan %d',count),labelOptions{:},'HorizontalAlignment','right');
+end
 end
