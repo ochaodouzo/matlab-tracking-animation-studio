@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "Cite this software version together with the dataset and tracker used for your replay."
+title: "MATLAB Tracking Animation Studio"
+type: software
+authors:
+  - name: "MATLAB Tracking Animation Studio contributors"
+version: 0.1.0
+license: MIT
+keywords:
+  - multi-target tracking
+  - visualization
+  - MATLAB
